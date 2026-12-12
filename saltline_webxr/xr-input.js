@@ -43,9 +43,10 @@
       if (button(gun, 1)) actions.add('ads');
       if (button(gun, 4)) actions.add('jump');
       if (button(gun, 5)) actions.add('reload');
-      if (button(off, 0) || button(off, 1) || button(off, 4)) actions.add('interact');
+      if (button(off, 0) || button(off, 4)) actions.add('interact');
+      if (button(off, 1)) actions.add('support');
       if (button(off, 5)) actions.add('pause');
-      if (button(off, 3)) actions.add('sprint');
+      if (button(off, 3)) actions.add('stickClick');
       if (turn.y < -0.65) actions.add('crouch');
       // Session entry, focus loss, and resume require release before accepting buttons.
       if (!this.armed) {
@@ -59,7 +60,10 @@
       this.move.y = enabled && this.armed ? motion.y : 0;
       this.fire = enabled && actions.has('fire');
       this.ads = enabled && actions.has('ads');
-      this.sprint = enabled && actions.has('sprint');
+      // Click once while moving forward. Letting the click go leaves sprint on
+      // until the movement stick returns toward center or is clicked again.
+      if (!enabled || motion.y <= 0.25 || turn.y < -0.65) this.sprint = false;
+      else if (this.edges.has('stickClick')) this.sprint = !this.sprint;
       this.crouch = enabled && actions.has('crouch');
       this.turn = 0;
       if (Math.abs(turn.x) < 0.25) this.turnLatched = false;

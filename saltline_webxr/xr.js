@@ -24,6 +24,16 @@
     const physicalDelta = new T.Vector3(), offset = new T.Vector3();
     const direction = new T.Vector3(), muzzle = new T.Vector3(), toMuzzle = new T.Vector3();
     const up = new T.Vector3(0, 1, 0), weapon = g.weapon.root;
+    // PAC-9 grip anchors in model space. The rear grip stays fixed as the
+    // forward hand turns the weapon around it.
+    const weaponRest = new T.Vector3(0, 0.015, -0.03);
+    const rearGrip = new T.Vector3(0, -0.1, 0.073);
+    const foregrip = new T.Vector3(0, -0.04, -0.255);
+    const rearGripAtRest = rearGrip.clone().add(weaponRest);
+    const foregripAtRest = foregrip.clone().add(weaponRest);
+    const gripAxis = foregrip.clone().sub(rearGrip).normalize();
+    const supportPoint = new T.Vector3(), supportAxis = new T.Vector3();
+    const supportRotation = new T.Quaternion();
     const hands = [], labels = [];
     const xr = g.xr = {
       active: false, focused: false, poseValid: false, session: null,
@@ -37,6 +47,7 @@
     };
     let yaw = 0, trackingBaseline = false, headingBaseline = false, seatedLift = 0, crouchDrop = 0;
     let gameplayEnabled = false, pending = false, snapshot = null;
+    let twoHanded = false, supportClaimed = false;
     let profileName = 'balanced', profile = PROFILES.balanced, foveation = profile.foveation;
     let frameMs = 0, qualityTime = 0, slowFrames = 0, hudTime = 0, aimTime = 0;
     let startedAt = 0, flashUntil = 0, status = '', message = '', messageUntil = 0;
@@ -72,9 +83,10 @@
       grip.add(body);
       const hand = { ray, grip, body, source: null };
       hands.push(hand);
-      ray.addEventListener('connected', event => { hand.source = event.data; controls.reset(); mountWeapon(); });
+      ray.addEventListener('connected', event => { hand.source = event.data; controls.reset(); resetSupport(); mountWeapon(); });
       ray.addEventListener('disconnected', () => {
         hand.source = null; controls.reset(); reticle.visible = false;
+        resetSupport();
         if (weapon.parent === ray) rig.attach(weapon);
       });
     }
@@ -90,8 +102,9 @@
       input.move.x = controls.move.x; input.move.y = controls.move.y;
       const gun = gunHand();
       const tracked = !!gun?.ray.visible && xr.focused && xr.poseValid;
+      updateWeaponPose(dt, gun, tracked && gameplayEnabled);
       input.fire = controls.fire && tracked;
-      input.ads = controls.ads && tracked;
+      input.ads = tracked && (controls.ads || (twoHanded && !controls.sprint));
       input.sprint = controls.sprint;
       input.crouch = controls.crouch || (gameplayEnabled && head.y + seatedLift < 1.25);
       if (g.game.state === 'paused' && controls.pressed('reload')) { void xr.end(); return; }
@@ -102,11 +115,19 @@
       }
     };
     input.endFrame = () => xr.active ? controls.endFrame() : base.endFrame();
-    input.down = action => xr.active ? (xr.focused && (gameplayEnabled || action === 'pause') && controls.down(action)) : base.down(action);
+    input.down = action => {
+      if (!xr.active) return base.down(action);
+      if (!xr.focused || !xr.poseValid || (!gameplayEnabled && action !== 'pause')) return false;
+      return controls.down(action) || (action === 'interact' && !supportClaimed && controls.down('support'));
+    };
     input.pressed = action => xr.active ? (xr.focused && (gameplayEnabled || action === 'pause') && controls.pressed(action)) : base.pressed(action);
     input.requestLock = () => { if (!xr.active) return base.requestLock(); };
     input.describeMode = () => xr.active ? 'Touch controllers active' : base.describeMode();
-    input.setGameplay = enabled => { gameplayEnabled = !!enabled; base.setGameplay(enabled); if (xr.active) controls.reset(); };
+    input.setGameplay = enabled => {
+      gameplayEnabled = !!enabled;
+      base.setGameplay(enabled);
+      if (xr.active) { controls.reset(); resetSupport(); }
+    };
 
     // The visible feedback is shared with the game; no HTML overlay is required in VR.
     for (const [key, capture] of [
@@ -143,7 +164,7 @@
         '<label>Rendering <select id="xr-profile"><option value="balanced">Balanced</option><option value="sharp">Sharp</option><option value="performance">Performance</option></select></label>' +
         '<label><input id="xr-left" type="checkbox"> Left-handed weapon (swaps sticks and actions)</label>' +
         '<label><input id="xr-seated" type="checkbox"> Seated height assist</label>' +
-        '<small>Off hand: stick moves, stick click sprints, trigger / grip / primary face button holds USE, secondary face button pauses.</small>' +
+        '<small>Off hand: move, then click the thumbstick to sprint. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
         '<small>Weapon hand: trigger fires, grip steadies aim, stick turns 30° (release to turn again), stick down crouches, primary face button jumps, secondary reloads.</small>' +
         '<small>Right-handed: A jump · B reload · X use · Y pause. While paused: trigger resumes, B exits VR. Trigger retries after death or extraction.</small>' +
         '<small>Movement follows your head. You can also walk and crouch physically within your boundary. Seated assist raises your view to standing height.</small></details>';
@@ -300,16 +321,55 @@
     function resetTracking() {
       trackingBaseline = false; headingBaseline = false;
       controls.reset(); previousPlayerPos.copy(g.player.pos);
+      resetSupport();
     }
-    function gunHand() { return hands.find(hand => hand.source?.handedness === xr.dominantHand && !hand.source.hand); }
+    function controller(handedness) {
+      return hands.find(hand => hand.source?.handedness === handedness && hand.source.gamepad && !hand.source.hand);
+    }
+    function gunHand() { return controller(xr.dominantHand); }
     function mountWeapon() {
       if (!xr.active) return;
       const gun = gunHand();
-      if (gun) {
+      if (gun && weapon.parent !== gun.ray) {
         gun.ray.add(weapon);
-        weapon.position.set(0, 0.015, -0.03); weapon.quaternion.identity();
+        resetSupport();
       }
       for (const hand of hands) hand.body.visible = hand !== gun;
+    }
+    function resetSupport() {
+      twoHanded = supportClaimed = false;
+      if (xr.active && weapon.parent === gunHand()?.ray) {
+        weapon.position.copy(weaponRest);
+        weapon.quaternion.identity();
+      }
+    }
+
+    function updateWeaponPose(dt, gun, enabled) {
+      if (!gun || weapon.parent !== gun.ray) return;
+      const off = controller(xr.dominantHand === 'right' ? 'left' : 'right');
+      const squeezing = controls.down('support');
+      if (!squeezing) supportClaimed = false;
+
+      supportRotation.identity();
+      const wasTwoHanded = twoHanded;
+      twoHanded = false;
+      if (enabled && squeezing && off?.grip.visible) {
+        gun.ray.worldToLocal(off.grip.getWorldPosition(supportPoint));
+        supportAxis.subVectors(supportPoint, rearGripAtRest);
+        // Allow more travel after attachment. Keep the hand out in front so
+        // crossed hands or a tracking glitch cannot flip the aim direction.
+        const reach = wasTwoHanded ? 0.30 : 0.18;
+        if (supportAxis.z < -0.14 && supportPoint.distanceToSquared(foregripAtRest) < reach * reach) {
+          twoHanded = supportClaimed = true;
+          supportRotation.setFromUnitVectors(gripAxis, supportAxis.normalize());
+          if (!wasTwoHanded) pulse(off.source.handedness, 0.24, 35);
+        }
+      }
+
+      // Blend the correction in dominant-controller space to retain wrist roll.
+      // This pose is set before weapon.update, so the shot and barrel agree.
+      weapon.quaternion.slerp(supportRotation, 1 - Math.exp(-24 * dt));
+      weapon.position.copy(rearGrip).applyQuaternion(weapon.quaternion).negate().add(rearGripAtRest);
     }
 
     function beforeFrame(dt, frame) {
@@ -344,7 +404,6 @@
       }
       lastHead.copy(head); trackingBaseline = true;
       updatePlayerCamera();
-      mountWeapon();
       // Foveation can change during a session; framebuffer scale cannot.
       if (dt > 0 && dt < 0.1 && xr.focused) {
         frameMs = frameMs ? frameMs * 0.96 + dt * 1000 * 0.04 : dt * 1000;
@@ -430,21 +489,27 @@
       ctx.fillText('SALTLINE / ' + (state === 'playing' ? 'UPLINK' : state.toUpperCase()), 28, 18);
       ctx.fillStyle = '#e8e4da'; ctx.font = 'bold 42px sans-serif';
       if (state === 'playing') {
-        ctx.fillText('HP ' + Math.ceil(g.player.health) + '     ' + g.weapon.ammo + ' / ' + g.weapon.reserve, 28, 60);
+        const { ammo, reserve } = g.weapon;
+        ctx.fillText('HP ' + Math.ceil(g.player.health), 28, 60);
+        const empty = ammo <= 0 && reserve <= 0;
+        if (empty) ctx.fillStyle = '#ffb347';
+        ctx.fillText(empty ? 'No more bullets' : ammo + ' / ' + reserve, 310, 60);
+        ctx.fillStyle = '#e8e4da';
         ctx.font = '30px sans-serif';
         const run = g.game.run;
         wrap(status || (run.allCut ? 'Get to the boat' : 'Cut the three uplink relays'), 28, 117, 960, 37, 2);
         ctx.fillStyle = '#ffb347';
         let line = g.weapon.state === 'reloading' ? 'RELOADING…' : 'RELAYS ' + run.cut + ' / ' + run.relays.length;
-        if (prompt) line = 'HOLD OFF-HAND GRIP / TRIGGER: ' + prompt;
+        if (prompt) line = 'HOLD OFF-HAND TRIGGER: ' + prompt;
         wrap(line, 28, 198, 960, 34, 2);
         if (prompt) {
           ctx.fillStyle = '#3b4246'; ctx.fillRect(28, 270, 960, 5);
           ctx.fillStyle = '#ffb347'; ctx.fillRect(28, 270, 960 * Math.max(0, Math.min(1, promptProgress)), 5);
         }
         ctx.fillStyle = '#e8e4da'; ctx.font = '25px sans-serif';
-        const help = 'Move: off-hand stick · Turn: weapon stick · Pause: off-hand upper button';
-        wrap(now < messageUntil ? message : now - startedAt < 14000 ? help : 'Grip steadies · Lower face button jumps · Upper face button reloads', 28, 282, 960, 31, 3);
+        const help = 'Click the movement stick to sprint. Grip the foregrip with your off hand to steady aim.';
+        const hint = twoHanded ? 'Two-handed grip' : 'Lower face button jumps · Upper face button reloads';
+        wrap(now < messageUntil ? message : now - startedAt < 14000 ? help : hint, 28, 282, 960, 31, 3);
       } else {
         ctx.fillText(state === 'dead' ? 'SIGNAL LOST' : state === 'complete' ? 'EXTRACTION COMPLETE' : 'PAUSED', 28, 74);
         ctx.font = '32px sans-serif';
