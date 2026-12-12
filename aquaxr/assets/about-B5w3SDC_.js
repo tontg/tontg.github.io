@@ -1,4 +1,4 @@
-import{s as l,c,t as e,p,i as d}from"./layout-DuUrLho7.js";const u=`MIT License
+import{s as l,c,t as e,p,i as d}from"./layout-bB3C7KHK.js";const u=`MIT License
 
 Copyright (c) 2026 Gilles Réant
 

@@ -1,0 +1,30 @@
+{
+  "id": "./",
+  "name": "Nevada Bowl Aquarium",
+  "short_name": "Nevada Aquarium",
+  "description": "A 3D aquarium at Nevada skatepark in Casablanca",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1217",
+  "theme_color": "#0c1217",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
