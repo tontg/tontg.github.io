@@ -67,7 +67,9 @@
       this.fire = enabled && actions.has('fire');
       this.ads = enabled && actions.has('ads');
       this.crouch = enabled && actions.has('crouch');
-      this.sprint = enabled && actions.has('stickClick') && (motion.x !== 0 || motion.y !== 0) && !this.crouch;
+      // Movement is relative to headset heading. Only the forward half-plane
+      // can sprint; exactly sideways and backward movement stay at walking speed.
+      this.sprint = enabled && actions.has('stickClick') && motion.y > 0 && !this.crouch;
       this.turn = 0;
       if (Math.abs(turn.x) < 0.25) this.turnLatched = false;
       if (enabled && !this.turnLatched && Math.abs(turn.x) > 0.65) {

@@ -1,4 +1,4 @@
-import{s as l,c,t as e,p,i as d}from"./layout-bB3C7KHK.js";const u=`MIT License
+import{s as l,c,t as e,p,i as d}from"./layout-DqPjSXWT.js";const u=`MIT License
 
 Copyright (c) 2026 Gilles Réant
 
@@ -23,7 +23,7 @@ SOFTWARE.
     <h1>${e("À propos","About")}</h1><p class="intro-desc">${p()}</p></section>
     <div class="about-layout"><div class="about-flow">
     <section class="panel about-card"><h2>${e("Le bowl de la place Rachidi","The bowl at Place Rachidi")}</h2>
-    <p>${e("Au skatepark Nevada de Casablanca, l’eau virtuelle épouse les courbes du béton et un banc de poissons traverse le bowl. Depuis le bord, le téléphone ou le casque place l’aquarium à taille réelle dans le même espace.","At Casablanca’s Nevada skatepark, virtual water follows the concrete curves and a school of fish swims through the bowl. From the observation point at the rim, a phone or headset places the life-size aquarium in the same physical space.")}</p>
+    <p>${e("Au skatepark Nevada de Casablanca, des raies manta et des requins à pointes noires nagent parmi les petits poissons du bowl. L’eau virtuelle épouse les courbes du béton. Depuis le bord, le téléphone ou le casque place l’aquarium à taille réelle dans le même espace.","At Casablanca’s Nevada skatepark, manta rays and blacktip reef sharks swim among schools of small fish. Virtual water follows the curves of the concrete bowl. From the observation point at the rim, a phone or headset places the life-size aquarium in the same physical space.")}</p>
     <p>${e("Le bowl de démonstration utilise des dimensions provisoires. Les mesures et les photos du site permettront d’ajuster son profil.","The demo bowl uses provisional dimensions. Site measurements and reference photographs will guide the final fit.")} <a href="https://www.casablancacity.ma/fr/article/247/places-publiques">${e("Place Rachidi, Ville de Casablanca","Place Rachidi, City of Casablanca")}</a></p></section>
     <section class="panel about-card"><h2>${e("Caméra et confidentialité","Camera and privacy")}</h2><p>${e("La caméra arrière s’active à votre demande. MindAR traite les images sur votre appareil. Le flux reste local et la caméra s’arrête quand vous quittez ce mode, ouvrez cette page ou passez en arrière-plan. Relancez le mode caméra pour reprendre.","The rear camera starts when you choose camera mode. MindAR processes frames on your device. The video stays local and the camera stops when you leave camera mode, open this page or put the browser in the background. Choose camera mode again to resume.")}</p>
     <p>${e("Votre choix de langue est enregistré sur cet appareil. Après une première visite en ligne, le navigateur peut conserver la démonstration 3D pour une visite hors connexion.","Your language choice is saved on this device. After an online visit, the browser can keep the 3D demonstration available offline.")}</p></section>

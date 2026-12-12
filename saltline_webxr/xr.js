@@ -1,8 +1,11 @@
 /* Saltline WebXR adapter. No runtime downloads, build step, or server API. */
 (function () {
   'use strict';
-  const DEFAULT_PROFILE = 'sharp';
+  const DEFAULT_PROFILE = 'ultra';
+  const RESUPPLY_ROUNDS = 150;
+  const RESUPPLY_RADIUS = 2;
   const PROFILES = {
+    ultra: { scale: 1.15, foveation: 0.35, hz: 72, rain: 0.45 },
     sharp: { scale: 1, foveation: 0.5, hz: 72, rain: 0.35 },
     balanced: { scale: 0.85, foveation: 0.7, hz: 72, rain: 0.25 },
     performance: { scale: 0.7, foveation: 1, hz: 72, rain: 0.12 }
@@ -11,6 +14,7 @@
   function attach(g) {
     if (g.showcase || !g.player || !g.weapon.root) return;
     const T = g.THREE, renderer = g.renderer, input = g.input;
+    const spawn = g.level.playerStart?.pos;
     const controls = new SaltlineXRInput.TouchInput();
     const rig = new T.Group();
     rig.name = 'XR locomotion rig';
@@ -102,15 +106,22 @@
       controls.update(xr.focused && xr.poseValid ? xr.session.inputSources : [], xr.dominantHand, gameplayEnabled && xr.focused && xr.poseValid);
       if (controls.turn) { yaw += controls.turn; updatePlayerCamera(); }
       input.crouch = controls.crouch || (gameplayEnabled && physicalCrouch);
-      input.sprint = controls.sprint && !input.crouch;
+      const gun = gunHand();
+      const tracked = !!gun?.ray.visible && xr.focused && xr.poseValid;
+      updateWeaponPose(dt, gun, tracked && gameplayEnabled);
+      let weaponLowered = false;
+      if (tracked && weapon.parent === gun.ray) {
+        // Use this frame's actual barrel direction, including two-hand aiming.
+        weapon.getWorldQuaternion(worldRotation);
+        // Leave a small margin for pose noise around horizontal.
+        weaponLowered = direction.set(0, 0, -1).applyQuaternion(worldRotation).y < -0.001;
+      }
+      input.sprint = controls.sprint && !input.crouch && weaponLowered;
       // The click selects running speed. Stick pressure only picks the
       // direction so pressing in while partly tilted cannot slow the run.
       const magnitude = input.sprint ? Math.hypot(controls.move.x, controls.move.y) : 1;
       input.move.x = controls.move.x / magnitude;
       input.move.y = controls.move.y / magnitude;
-      const gun = gunHand();
-      const tracked = !!gun?.ray.visible && xr.focused && xr.poseValid;
-      updateWeaponPose(dt, gun, tracked && gameplayEnabled);
       input.fire = controls.fire && tracked && !input.sprint;
       input.ads = tracked && !input.sprint && (controls.ads || twoHanded);
       if (g.game.state === 'paused' && controls.pressed('reload')) { void xr.end(); return; }
@@ -167,10 +178,10 @@
       box.innerHTML = '<button id="xr-enter" type="button" disabled>Checking VR support…</button>' +
         '<p id="xr-status" role="status">WebXR · Meta Quest 3 / Touch Plus</p>' +
         '<details><summary>VR controls & comfort</summary>' +
-        '<label>Rendering <select id="xr-profile"><option value="sharp">Sharp</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>' +
+        '<label>Rendering <select id="xr-profile"><option value="ultra">Ultra</option><option value="sharp">Sharp</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>' +
         '<label><input id="xr-left" type="checkbox"> Left-handed weapon (swaps sticks and actions)</label>' +
         '<label><input id="xr-seated" type="checkbox"> Seated height assist</label>' +
-        '<small>Off hand: tilt and hold down the thumbstick to sprint in that direction. Release the click to walk. Sprinting takes priority over aiming and firing. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
+        '<small>Off hand: tilt forward, hold down the thumbstick, and point the weapon below horizontal to sprint. Release the click to walk. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
         '<small>Weapon hand: trigger fires, grip steadies aim, stick turns 30° (release to turn again), stick down crouches, primary face button jumps, secondary reloads.</small>' +
         '<small>Right-handed: A jump · B reload · X use · Y pause. While paused: trigger resumes, B exits VR. Trigger retries after death or extraction.</small>' +
         '<small>Movement follows your head. You can also walk and crouch physically within your boundary. Seated assist raises your view to standing height.</small></details>';
@@ -468,6 +479,20 @@
       }
     }
 
+    function outOfAmmo() {
+      return g.weapon.ammo <= 0 && g.weapon.reserve <= 0;
+    }
+
+    function spawnHint() {
+      if (!spawn) return '';
+      const x = spawn.x - g.player.pos.x, z = spawn.z - g.player.pos.z;
+      const { forward } = g.player;
+      const angle = Math.atan2(z * forward.x - x * forward.z, x * forward.x + z * forward.z);
+      const bearing = Math.abs(angle) < Math.PI / 8 ? 'ahead' : Math.abs(angle) > Math.PI * 0.8 ? 'behind' : angle > 0 ? 'right' : 'left';
+      const distance = Math.round(g.player.pos.distanceTo(spawn));
+      return `Return to spawn · ${distance} m ${bearing} · ${RESUPPLY_ROUNDS} rounds`;
+    }
+
     function afterFrame(dt) {
       if (!xr.active) return;
       const crouchTarget = input.crouch && !physicalCrouch ? 0.6 : 0;
@@ -475,6 +500,12 @@
       updatePlayerCamera();
       previousPlayerPos.copy(g.player.pos);
       const playing = g.game.state === 'playing';
+      if (playing && xr.focused && xr.poseValid && g.player.alive && spawn && outOfAmmo()
+        && g.player.pos.distanceToSquared(spawn) <= RESUPPLY_RADIUS ** 2) {
+        g.weapon.addAmmo(RESUPPLY_ROUNDS);
+        g.hud.message(`Resupplied: ${RESUPPLY_ROUNDS} rounds. Reload to continue.`, 4);
+        hudTime = 0;
+      }
       const gun = gunHand();
       reticle.visible = playing && xr.focused && xr.poseValid && !!gun?.ray.visible;
       weapon.visible = g.player.alive && !!gun?.ray.visible && xr.poseValid;
@@ -510,7 +541,7 @@
       if (state === 'playing') {
         const { ammo, reserve } = g.weapon;
         ctx.fillText('HP ' + Math.ceil(g.player.health), 28, 60);
-        const empty = ammo <= 0 && reserve <= 0;
+        const empty = outOfAmmo();
         if (empty) ctx.fillStyle = '#ffb347';
         ctx.fillText(empty ? 'No more bullets' : ammo + ' / ' + reserve, 310, 60);
         ctx.fillStyle = '#e8e4da';
@@ -526,9 +557,10 @@
           ctx.fillStyle = '#ffb347'; ctx.fillRect(28, 270, 960 * Math.max(0, Math.min(1, promptProgress)), 5);
         }
         ctx.fillStyle = '#e8e4da'; ctx.font = '25px sans-serif';
-        const help = 'Hold down the movement stick to sprint. Grip the foregrip with your off hand to steady aim.';
+        const help = 'Lower the weapon and hold down the forward movement stick to sprint. Grip the foregrip to steady aim.';
         const hint = twoHanded ? 'Two-handed grip' : 'Lower face button jumps · Upper face button reloads';
-        wrap(now < messageUntil ? message : now - startedAt < 14000 ? help : hint, 28, 282, 960, 31, 3);
+        const guidance = empty && spawn ? spawnHint() : now < messageUntil ? message : now - startedAt < 14000 ? help : hint;
+        wrap(guidance, 28, 282, 960, 31, 3);
       } else {
         ctx.fillText(state === 'dead' ? 'SIGNAL LOST' : state === 'complete' ? 'EXTRACTION COMPLETE' : 'PAUSED', 28, 74);
         ctx.font = '32px sans-serif';
@@ -554,8 +586,12 @@
     }
 
     function updateMarkers() {
-      const targets = g.game.run.relays.filter(relay => !relay.cut).map(relay => ({ pos: relay.o.pos, text: relay.short }));
-      if (g.game.run.allCut && g.level.extraction) targets.push({ pos: g.level.extraction.pos, text: 'BOAT' });
+      // Guide the next relay in A/B/C order without restricting objective progress.
+      const nextRelay = g.game.run.relays.filter(relay => !relay.cut)
+        .sort((a, b) => a.short.localeCompare(b.short))[0];
+      const targets = g.game.run.allCut && g.level.extraction
+        ? [{ pos: g.level.extraction.pos, text: 'BOAT' }]
+        : nextRelay ? [{ pos: nextRelay.o.pos, text: nextRelay.short }] : [];
       while (labels.length < targets.length) {
         const c = document.createElement('canvas'); c.width = 512; c.height = 128;
         const map = new T.CanvasTexture(c);
@@ -563,12 +599,13 @@
         map.generateMipmaps = true;
         map.minFilter = T.LinearMipmapLinearFilter;
         const mesh = new T.Sprite(new T.SpriteMaterial({
-          map, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false
+          map, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false,
+          transparent: true, opacity: 0.85
         }));
         mesh.name = 'XR objective marker';
         mesh.renderOrder = 900;
-        // Keep the panel about nine degrees wide even across the port.
-        mesh.scale.set(0.16, 0.04, 1);
+        // Keep a fixed angular size, 25% smaller than the original panel.
+        mesh.scale.set(0.12, 0.03, 1);
         mesh.frustumCulled = false;
         g.scene.add(mesh);
         labels.push({ context: c.getContext('2d'), mesh, map, last: '' });
@@ -580,7 +617,7 @@
         const distance = Math.round(g.player.pos.distanceTo(target.pos));
         label.mesh.visible &&= distance > 2;
         label.mesh.position.copy(target.pos); label.mesh.position.y += 2.3;
-        const text = `${target.text} · ${distance} m`;
+        const text = `${target.text} : ${distance}m`;
         if (label.last === text) return;
         label.last = text;
         const c = label.context;
