@@ -38,6 +38,14 @@
               <option value="fr">Français</option>
             </select>
           </p>
+          <div class="map-choice">
+            <label for="mapSelect" data-i18n="ui.map">Map</label>
+            <select id="mapSelect" disabled>
+              <option value="nevada" data-i18n="map.nevada" selected>Nevada Skate Park</option>
+              <option value="demo" data-i18n="map.demo" disabled>Demo map</option>
+            </select>
+          </div>
+          <p id="mapAvailability" role="status" hidden></p>
           <p id="versionLine">Version: -</p>
           <p id="statusLine">Tap start to request camera, location, and orientation.</p>
           <p id="distanceSummary">No location fix yet.</p>
@@ -54,11 +62,11 @@
             <p id="sensorFeedback"></p>
           </details>
           <div class="control-row">
-            <button id="journeyPause" type="button">Pause journey</button>
-            <button id="toolsButton" type="button" data-i18n="tools.title">Journey tools</button>
+            <button id="journeyPause" type="button" disabled>Pause journey</button>
+            <button id="toolsButton" type="button" data-i18n="tools.title" disabled>Journey tools</button>
           </div>
           <p><a id="aboutLink" href="#" aria-haspopup="dialog">About</a></p>
-          <button id="startButton" type="button">Start experience</button>
+          <button id="startButton" type="button" disabled>Start experience</button>
           <button id="enterArButton" type="button" disabled>Enter AR</button>
         </header>
 

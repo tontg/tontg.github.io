@@ -86,6 +86,17 @@ export class JourneyTools {
         byId('manualWaypoint').replaceChildren(new Option(this.t('position.choose'), ''), ...this.state.targets.map((point) => new Option(point.id, point.id)));
         this.render();
     }
+    selectMap(id, configured) {
+        this.store.selectMap(id);
+        this.defaultRoute = configured;
+        this.callbacks.replaceRoute(this.store.loadRoute() ?? configured);
+        this.restored = this.store.restoreProgress(this.state.targets, this.state.journey);
+        this.notice = null;
+        this.confirmAction = null;
+        this.message = null;
+        byId('toolsMessage').textContent = '';
+        this.routeChanged();
+    }
     applyRoute(data, configured = false) {
         this.callbacks.replaceRoute(data);
         this.state.journey.paused = true;
@@ -191,10 +202,10 @@ export class JourneyTools {
         this.message = { key: 'calibration.aligned', values: { bearing: this.calibration.bearing } };
         this.render();
     }
-    resetCalibration() {
+    resetCalibration({ restartPending = false } = {}) {
         this.state.xr.northOffsetDeg = null;
         this.state.xr.northSource = null;
-        this.calibration.armed = false;
+        this.calibration.armed = restartPending && this.calibration.armed;
         this.calibration.deadline = null;
     }
     xrLabels() {

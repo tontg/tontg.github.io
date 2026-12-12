@@ -1,13 +1,13 @@
 "use strict";
 const worker = self;
 const CACHE_PREFIX = `geo-camera-map:${worker.registration.scope}:`;
-const CACHE_NAME = `${CACHE_PREFIX}0.9.2`;
+const CACHE_NAME = `${CACHE_PREFIX}0.9.5`;
 const LEGACY_CACHES = new Set(["geo-camera-map-overlay-v2", "geo-camera-map-runtime-v1"]);
 const APP_SHELL_URLS = [
     "./", "./index.html", "./styles.css", "./app.js", "./navigation.js",
     "./journey-store.js", "./journey-tools.js", "./gpx.js", "./feedback.js", "./route-editor.js", "./xr-controls.js",
     "./xr-anchors.js", "./xr-debug.js", "./dom.js", "./errors.js", "./version.js", "./types.js",
-    "./manifest.webmanifest", "./favicon.ico", "./data/i18n.json", "./data/targets.json",
+    "./manifest.webmanifest", "./favicon.ico", "./data/i18n.json", "./data/targets.json", "./data/nevada.json",
     "./icons/icon-192.png", "./icons/icon-512.png", "./icons/icon-maskable-512.png",
     "./icons/app-icon.svg", "./icons/app-icon-maskable.svg"
 ].map((path) => new URL(path, worker.registration.scope).href);

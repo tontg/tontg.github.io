@@ -140,12 +140,14 @@ body.xr-active #mapContainer {
   font-size: 0.92rem;
 }
 
-#languageLabel {
+#languageLabel,
+.map-choice label {
   margin-right: 0.35rem;
   font-size: 0.84rem;
 }
 
-#languageSelect {
+#languageSelect,
+#mapSelect {
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 7px;
   background: rgb(50, 50, 50);
@@ -154,7 +156,8 @@ body.xr-active #mapContainer {
   padding: 0.12rem 0.28rem;
 }
 
-#languageSelect option {
+#languageSelect option,
+#mapSelect option {
   background-color: rgb(50, 50, 50);
   color: #f4f8ff;
 }
@@ -162,6 +165,18 @@ body.xr-active #mapContainer {
 #languageSelect:open {
   background-color: rgb(50, 50, 50);
   color: #f4f8ff;
+}
+
+.map-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0.25rem 0;
+}
+
+#mapSelect {
+  max-width: 100%;
 }
 
 #versionLine {

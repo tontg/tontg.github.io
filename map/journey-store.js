@@ -11,7 +11,10 @@ export function routeSignature(targets, journey) {
 // Storage is optional. A blocked/quota-limited store must not stop navigation.
 export function createJourneyStore(storage, scope) {
     const prefix = `geo-map:${scope}:`;
+    let mapId = 'demo';
     const failures = new Set();
+    // Demo keeps the original storage keys for existing installations.
+    const mapKey = (key) => mapId === 'demo' ? key : `map:${mapId}:${key}`;
     function read(key) {
         try {
             return JSON.parse(storage.getItem(prefix + key) || 'null');
@@ -34,12 +37,13 @@ export function createJourneyStore(storage, scope) {
     }
     return {
         get available() { return failures.size === 0; },
+        selectMap(id) { mapId = id; },
         saveProgress(targets, journey) {
-            return write('progress', { version: 1, signature: routeSignature(targets, journey),
+            return write(mapKey('progress'), { version: 1, signature: routeSignature(targets, journey),
                 activeStepIndex: journey.activeStepIndex, awaitingExit: journey.awaitingExit });
         },
         restoreProgress(targets, journey) {
-            const saved = read('progress');
+            const saved = read(mapKey('progress'));
             if (saved?.version !== 1 || saved.signature !== routeSignature(targets, journey) ||
                 saved.activeStepIndex == null || !Number.isInteger(saved.activeStepIndex) || saved.activeStepIndex < 0 || saved.activeStepIndex > journey.sequence.length ||
                 typeof saved.awaitingExit !== 'boolean')
@@ -50,7 +54,7 @@ export function createJourneyStore(storage, scope) {
             return true;
         },
         loadRoute() {
-            const data = read('route');
+            const data = read(mapKey('route'));
             if (!data)
                 return null;
             try {
@@ -61,15 +65,16 @@ export function createJourneyStore(storage, scope) {
                 return null;
             }
         },
-        saveRoute(data) { parseRoute(data); return write('route', data); },
+        saveRoute(data) { parseRoute(data); return write(mapKey('route'), data); },
         clearRoute() {
+            const key = mapKey('route');
             try {
-                storage.removeItem(prefix + 'route');
-                failures.delete('route');
+                storage.removeItem(prefix + key);
+                failures.delete(key);
                 return true;
             }
             catch {
-                failures.add('route');
+                failures.add(key);
                 return false;
             }
         },

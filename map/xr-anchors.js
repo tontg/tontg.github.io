@@ -38,9 +38,10 @@ export class XrAnchors {
     recenterPanels() {
         this.initialized = this.panels.visible = false;
     }
-    reset(transform) {
+    reset(transform, { startup = false } = {}) {
         const matrix = transform?.matrix;
-        if (!matrix || matrix.length !== 16 || !Array.from(matrix).every(Number.isFinite)) {
+        if (startup || !matrix || matrix.length !== 16 || !Array.from(matrix).every(Number.isFinite)) {
+            // Startup origins can still be provisional; place panels from the next usable pose.
             this.recenterPanels();
             this.invalidateTargets();
             return false;

@@ -53,6 +53,7 @@ export function xrSnapshot(state, THREE) {
             inputs: Array.from(session.inputSources || []).map((source) => ({ handedness: source.handedness,
                 targetRayMode: source.targetRayMode, profiles: Array.from(source.profiles || []), handTracking: !!source.hand })) } : null,
         tracking: { hasPose: !!pose, emulatedPosition: pose?.emulatedPosition ?? null,
+            firstPoseAgeMs: xr.firstPoseAtMs == null ? null : rounded(performance.now() - xr.firstPoseAtMs),
             position: xyz(pose?.transform.position), orientation: quaternion(pose?.transform.orientation),
             yawDeg: rounded(xr.viewerYawDeg),
             views: Array.from(pose?.views || []).map((view) => ({ eye: view.eye, position: xyz(view.transform.position),

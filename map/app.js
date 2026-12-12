@@ -3,6 +3,7 @@ import { byId, setText } from './dom.js';
 import { errorMessage } from './errors.js';
 import { parseRoute, distanceMeters as haversineMeters, validCoordinates, freshCompass, advanceJourney, compassHeading, sensorConfidence, viewerYawDegrees, navigationPositionAvailable } from "./navigation.js";
 import { JourneyTools } from "./journey-tools.js";
+import { routeDocument } from "./journey-store.js";
 import { XrControls } from "./xr-controls.js";
 import { XrAnchors } from "./xr-anchors.js";
 import { XrDebug, xrSnapshot } from "./xr-debug.js";
@@ -19,10 +20,13 @@ const CAMERA_CONSTRAINTS = {
     }
 };
 const MAP_ZOOM = 19;
+const DEFAULT_MAP = 'nevada';
+const MAP_FILES = { nevada: './data/nevada.json', demo: './data/targets.json' };
 const DISTANCE_SWITCH_METERS = 1000;
 const XR_MINIMAP_ZOOM = 17;
 const XR_MINIMAP_SIZE_PX = 512;
 const XR_MINIMAP_TILE_SIZE = 256;
+const XR_STARTUP_RESET_WINDOW_MS = 1000;
 const GEO_WATCH_OPTIONS = {
     enableHighAccuracy: true,
     maximumAge: 1000,
@@ -85,7 +89,7 @@ const state = {
         scene: null,
         camera: null,
         arrowMeshes: new Map(),
-        starting: false, northOffsetDeg: null, viewerYawDeg: 0, viewerPose: null,
+        starting: false, northOffsetDeg: null, viewerYawDeg: 0, viewerPose: null, firstPoseAtMs: null,
         resumeCamera: false, mapRevision: 0, mapSignature: "", hudSignature: "",
         waitingMesh: null,
         domOverlayActive: false,
@@ -350,19 +354,18 @@ function createHeadingIcon(headingDeg) {
         iconAnchor: [10, 10]
     });
 }
-async function loadTargets() {
-    const response = await fetch("./data/targets.json");
-    if (!response.ok) {
-        throw new Error(`Unable to load targets (${response.status}).`);
+async function loadConfiguredMap(id) {
+    try {
+        const response = await fetch(MAP_FILES[id]);
+        if (!response.ok)
+            throw new Error(`HTTP ${response.status}`);
+        const route = parseRoute(await response.json());
+        return routeDocument(route.targets, route.journey);
     }
-    const configured = await response.json();
-    parseRoute(configured);
-    state.tools.defaultRoute = configured;
-    const route = parseRoute(state.tools.store.loadRoute() || configured);
-    state.targets = route.targets;
-    state.targetsById = route.byId;
-    state.journey = route.journey;
-    state.tools.restored = state.tools.store.restoreProgress(state.targets, state.journey);
+    catch (error) {
+        console.warn(`Could not load ${MAP_FILES[id]}`, error);
+        return null;
+    }
 }
 function replaceActiveRoute(data) {
     const route = parseRoute(data);
@@ -405,6 +408,18 @@ function tooltipText(text) {
     node.textContent = text;
     return node;
 }
+function fitMapToTargets() {
+    if (!state.targets.length)
+        return;
+    state.map?.fitBounds(state.targets.map((target) => [target.latitude, target.longitude]), {
+        padding: [20, 20], maxZoom: MAP_ZOOM, animate: false
+    });
+}
+function setMapFollow(follow) {
+    state.mapControl.followUser = follow;
+    state.ui.mapFollowButton.classList.toggle("off", !follow);
+    state.ui.mapFollowButton.textContent = t(follow ? "ui.following" : "ui.recenter");
+}
 function setupMap() {
     const map = L.map("map", {
         zoomControl: false,
@@ -428,18 +443,11 @@ function setupMap() {
     });
     drawMapTargets();
     map.on("click", ({ latlng }) => state.tools.pickedPosition(latlng.lat, latlng.lng));
-    if (state.targets.length) {
-        map.fitBounds(state.targets.map((target) => [target.latitude, target.longitude]), { padding: [20, 20], maxZoom: MAP_ZOOM });
-    }
+    fitMapToTargets();
     state.map.on("move zoom resize", scheduleMapEdgeBullets);
     const mapDom = state.map.getContainer();
-    const disableFollow = () => {
-        if (!state.mapControl.followUser)
-            return;
-        state.mapControl.followUser = false;
-        state.ui.mapFollowButton.classList.add("off");
-        state.ui.mapFollowButton.textContent = t("ui.recenter");
-    };
+    const disableFollow = () => { if (state.mapControl.followUser)
+        setMapFollow(false); };
     ["pointerdown", "touchstart", "mousedown", "wheel", "keydown"].forEach((eventName) => {
         mapDom.addEventListener(eventName, disableFollow, { passive: true });
     });
@@ -841,16 +849,18 @@ function updateXrViewerPose(frame) {
         return false;
     }
     const yaw = viewerYawDegrees(pose.transform.orientation);
-    if (yaw != null)
+    if (yaw != null) {
         state.xr.viewerYawDeg = yaw;
+        state.xr.firstPoseAtMs ??= performance.now();
+    }
     const oldOffset = state.xr.northOffsetDeg;
     state.tools?.updateCalibration(yaw, performance.now());
     if (!state.tools?.calibration.armed && state.xr.northOffsetDeg == null && yaw != null && freshCompass(state.user)) {
         state.xr.northOffsetDeg = shortestSignedAngleDeg(yaw, state.user.headingDeg);
         state.xr.northSource = "compass";
-        refreshTrackingStatus();
     }
     if (oldOffset !== state.xr.northOffsetDeg) {
+        refreshTrackingStatus();
         logXr("info", "North alignment changed", { previousOffsetDeg: oldOffset,
             offsetDeg: state.xr.northOffsetDeg, source: state.xr.northSource,
             viewerYawDeg: yaw, compassHeadingDeg: state.user.headingDeg,
@@ -866,8 +876,11 @@ function updateXrViewerPose(frame) {
     return true;
 }
 function handleXrReferenceReset(event) {
-    const preserved = state.xr.anchors?.reset(event.transform) ?? false;
-    state.tools?.resetCalibration();
+    const firstPoseAgeMs = state.xr.firstPoseAtMs == null ? null : performance.now() - state.xr.firstPoseAtMs;
+    const startupReset = firstPoseAgeMs == null || firstPoseAgeMs < XR_STARTUP_RESET_WINDOW_MS;
+    const preserved = state.xr.anchors?.reset(event.transform, { startup: startupReset }) ?? false;
+    // Reset the countdown's frame of reference, not the user's request to align north.
+    state.tools?.resetCalibration({ restartPending: true });
     state.xr.viewerPose = null;
     for (const mesh of state.xr.arrowMeshes.values())
         mesh.visible = false;
@@ -877,7 +890,9 @@ function handleXrReferenceReset(event) {
         transform: event.transform ? { position: event.transform.position, orientation: event.transform.orientation,
             matrix: Array.from(event.transform.matrix || []) } : null,
         environmentAnchorsPreserved: preserved,
-        action: preserved ? "Transformed existing anchors into the new reference space" : "Reanchor panels on the next tracked pose"
+        startupReset, firstPoseAgeMs, calibrationPending: !!state.tools?.calibration.armed,
+        action: startupReset ? "Startup origin changed; reanchor panels on the next tracked pose" :
+            preserved ? "Transformed existing anchors into the new reference space" : "Reanchor panels on the next tracked pose"
     });
     refreshTrackingStatus();
 }
@@ -936,6 +951,7 @@ function updateXrArrows(timeSeconds) {
     arrow.visible = true;
 }
 function setupXrScene() {
+    state.xr.firstPoseAtMs = null;
     const scene = new THREE.Scene();
     scene.name = "xr-environment";
     state.xr.scene = scene;
@@ -1042,7 +1058,7 @@ function teardownXrScene() {
     state.xr.renderer?.domElement.remove();
     for (const key of ["renderer", "scene", "camera", "waitingMesh", "mapPlane", "mapTexture", "mapContext",
         "mapCanvas", "hudPlane", "hudTexture", "hudContext", "hudCanvas", "closestArrowMesh", "viewerPose", "northOffsetDeg",
-        "anchors", "reference", "tracking"]) {
+        "anchors", "reference", "tracking", "firstPoseAtMs"]) {
         state.xr[key] = null;
     }
     state.xr.mapLastDrawMs = state.xr.hudLastDrawMs = state.xr.mapRevision = 0;
@@ -1057,6 +1073,7 @@ function handleXrEnd(session) {
     teardownXrScene();
     document.body.classList.remove("xr-active");
     state.ui.enterArButton.textContent = t("ui.enterAr");
+    state.ui.mapSelect.disabled = state.xr.starting;
     renderXrSupportLabel();
     setStatus("status.xrEnded");
     state.tools?.render();
@@ -1091,6 +1108,7 @@ async function startImmersiveArSession() {
     }
     state.xr.starting = true;
     state.ui.enterArButton.disabled = true;
+    state.ui.mapSelect.disabled = true;
     let session;
     try {
         xrDebug.beginSession();
@@ -1188,6 +1206,7 @@ async function startImmersiveArSession() {
     finally {
         state.xr.starting = false;
         state.ui.enterArButton.disabled = !state.xr.supported;
+        state.ui.mapSelect.disabled = !!state.xr.session;
         void resumeCameraAfterXr();
     }
 }
@@ -1578,6 +1597,7 @@ async function init() {
         mapEdgeTargets: byId("mapEdgeTargets"),
         languageLabel: byId("languageLabel"),
         languageSelect: byId("languageSelect"),
+        mapSelect: byId("mapSelect"),
         versionLine: byId("versionLine"),
         statusLine: byId("statusLine"),
         distanceSummary: byId("distanceSummary"),
@@ -1620,17 +1640,64 @@ async function init() {
         if (event.target instanceof Element && event.target.closest('button, a, input, select, summary'))
             event.preventDefault();
     });
-    await loadTargets();
+    state.ui.languageSelect.addEventListener("change", () => applyLanguage(state.ui.languageSelect.value));
+    const demoLoad = loadConfiguredMap('demo');
+    const nevada = await loadConfiguredMap(DEFAULT_MAP);
+    let activeMap = nevada ? DEFAULT_MAP : 'demo';
+    const configured = nevada ?? await demoLoad;
+    if (!configured) {
+        setStatus('map.noneAvailable');
+        return;
+    }
+    const configuredMaps = { nevada, demo: nevada ? null : configured };
+    const mapSelect = state.ui.mapSelect;
+    const nevadaOption = mapSelect.querySelector('option[value="nevada"]');
+    const demoOption = mapSelect.querySelector('option[value="demo"]');
+    const showMapNotice = (key) => {
+        const notice = byId('mapAvailability');
+        notice.dataset.i18n = key;
+        setText(notice, t(key));
+        notice.hidden = false;
+    };
+    nevadaOption.disabled = !nevada;
+    if (!nevada)
+        showMapNotice('map.nevadaUnavailable');
+    void demoLoad.then((demo) => {
+        configuredMaps.demo = demo;
+        demoOption.disabled = !demo;
+        if (!demo)
+            showMapNotice('map.demoUnavailable');
+    });
+    state.ui.mapSelect.value = activeMap;
+    state.tools.selectMap(activeMap, configured);
     setupMap();
-    state.tools.routeChanged();
-    updateJourneySummaryLine(null, null);
+    updateTargetOverlay();
     updateXrSupportLabel();
-    state.ui.startButton.addEventListener("click", startExperience);
-    state.ui.enterArButton.addEventListener("click", toggleArSession);
-    state.ui.languageSelect.addEventListener("change", () => {
-        applyLanguage(state.ui.languageSelect.value);
+    state.ui.mapSelect.addEventListener('change', () => {
+        const next = state.ui.mapSelect.value;
+        if (state.xr.starting || state.xr.session || (next !== 'nevada' && next !== 'demo')) {
+            state.ui.mapSelect.value = activeMap;
+            return;
+        }
+        if (next === activeMap)
+            return;
+        const route = configuredMaps[next];
+        if (!route) {
+            state.ui.mapSelect.value = activeMap;
+            return;
+        }
+        activeMap = next;
+        state.tools.selectMap(activeMap, route);
+        // Keep the selected route in view when live tracking is already underway.
+        if (state.user.latitude != null && state.targets.length)
+            setMapFollow(false);
+        fitMapToTargets();
         updateTargetOverlay();
     });
+    state.ui.mapSelect.disabled = false;
+    state.ui.startButton.disabled = false;
+    state.ui.startButton.addEventListener("click", startExperience);
+    state.ui.enterArButton.addEventListener("click", toggleArSession);
     state.ui.aboutLink.addEventListener("click", (event) => {
         event.preventDefault();
         setAboutOpen(true);
@@ -1668,7 +1735,6 @@ async function init() {
     }, 1000);
     window.addEventListener("resize", scheduleSensorRender);
     window.addEventListener("pagehide", () => {
-        state.tools.save();
         state.tools.feedback.close();
         stopCamera();
         if (state.watchers.geolocation != null)
@@ -1684,9 +1750,7 @@ async function init() {
             location.reload();
     });
     state.ui.mapFollowButton.addEventListener("click", () => {
-        state.mapControl.followUser = true;
-        state.ui.mapFollowButton.classList.remove("off");
-        state.ui.mapFollowButton.textContent = t("ui.following");
+        setMapFollow(true);
         state.app.lastMapPositionTs = 0;
         updateMapUserState();
     });

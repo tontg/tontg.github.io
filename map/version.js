@@ -1,3 +1,3 @@
 // Replaced with package.json's version in the generated static build.
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.5';
 //# sourceMappingURL=version.js.map
