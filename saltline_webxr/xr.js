@@ -1,9 +1,10 @@
 /* Saltline WebXR adapter. No runtime downloads, build step, or server API. */
 (function () {
   'use strict';
+  const DEFAULT_PROFILE = 'sharp';
   const PROFILES = {
-    balanced: { scale: 0.85, foveation: 0.7, hz: 72, rain: 0.25 },
     sharp: { scale: 1, foveation: 0.5, hz: 72, rain: 0.35 },
+    balanced: { scale: 0.85, foveation: 0.7, hz: 72, rain: 0.25 },
     performance: { scale: 0.7, foveation: 1, hz: 72, rain: 0.12 }
   };
 
@@ -48,7 +49,7 @@
     let yaw = 0, trackingBaseline = false, headingBaseline = false, seatedLift = 0, crouchDrop = 0;
     let gameplayEnabled = false, pending = false, snapshot = null;
     let twoHanded = false, supportClaimed = false;
-    let profileName = 'balanced', profile = PROFILES.balanced, foveation = profile.foveation;
+    let profileName = DEFAULT_PROFILE, profile = PROFILES[profileName], foveation = profile.foveation;
     let frameMs = 0, qualityTime = 0, slowFrames = 0, hudTime = 0, aimTime = 0;
     let startedAt = 0, flashUntil = 0, status = '', message = '', messageUntil = 0;
     let prompt = '', promptProgress = 0;
@@ -104,7 +105,7 @@
       const tracked = !!gun?.ray.visible && xr.focused && xr.poseValid;
       updateWeaponPose(dt, gun, tracked && gameplayEnabled);
       input.fire = controls.fire && tracked;
-      input.ads = tracked && (controls.ads || (twoHanded && !controls.sprint));
+      input.ads = tracked && !controls.sprint && (controls.ads || twoHanded);
       input.sprint = controls.sprint;
       input.crouch = controls.crouch || (gameplayEnabled && head.y + seatedLift < 1.25);
       if (g.game.state === 'paused' && controls.pressed('reload')) { void xr.end(); return; }
@@ -161,14 +162,15 @@
       box.innerHTML = '<button id="xr-enter" type="button" disabled>Checking VR support…</button>' +
         '<p id="xr-status" role="status">WebXR · Meta Quest 3 / Touch Plus</p>' +
         '<details><summary>VR controls & comfort</summary>' +
-        '<label>Rendering <select id="xr-profile"><option value="balanced">Balanced</option><option value="sharp">Sharp</option><option value="performance">Performance</option></select></label>' +
+        '<label>Rendering <select id="xr-profile"><option value="sharp">Sharp</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>' +
         '<label><input id="xr-left" type="checkbox"> Left-handed weapon (swaps sticks and actions)</label>' +
         '<label><input id="xr-seated" type="checkbox"> Seated height assist</label>' +
-        '<small>Off hand: move, then click the thumbstick to sprint. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
+        '<small>Off hand: press and hold the thumbstick while moving forward to sprint. Release the click to walk. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
         '<small>Weapon hand: trigger fires, grip steadies aim, stick turns 30° (release to turn again), stick down crouches, primary face button jumps, secondary reloads.</small>' +
         '<small>Right-handed: A jump · B reload · X use · Y pause. While paused: trigger resumes, B exits VR. Trigger retries after death or extraction.</small>' +
         '<small>Movement follows your head. You can also walk and crouch physically within your boundary. Seated assist raises your view to standing height.</small></details>';
       document.getElementById('app').appendChild(box);
+      box.querySelector('#xr-profile').value = DEFAULT_PROFILE;
       box.querySelector('button').addEventListener('click', enter);
       return box;
     }
@@ -507,7 +509,7 @@
           ctx.fillStyle = '#ffb347'; ctx.fillRect(28, 270, 960 * Math.max(0, Math.min(1, promptProgress)), 5);
         }
         ctx.fillStyle = '#e8e4da'; ctx.font = '25px sans-serif';
-        const help = 'Click the movement stick to sprint. Grip the foregrip with your off hand to steady aim.';
+        const help = 'Hold down the movement stick to sprint. Grip the foregrip with your off hand to steady aim.';
         const hint = twoHanded ? 'Two-handed grip' : 'Lower face button jumps · Upper face button reloads';
         wrap(now < messageUntil ? message : now - startedAt < 14000 ? help : hint, 28, 282, 960, 31, 3);
       } else {
@@ -538,11 +540,21 @@
       const targets = g.game.run.relays.filter(relay => !relay.cut).map(relay => ({ pos: relay.o.pos, text: relay.short }));
       if (g.game.run.allCut && g.level.extraction) targets.push({ pos: g.level.extraction.pos, text: 'BOAT' });
       while (labels.length < targets.length) {
-        const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-        const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = T.LinearFilter;
-        const mesh = new T.Sprite(new T.SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false }));
-        mesh.renderOrder = 900; mesh.scale.set(1.2, 0.6, 1); g.scene.add(mesh);
-        labels.push({ canvas: c, mesh, map, last: '' });
+        const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+        const map = new T.CanvasTexture(c);
+        map.colorSpace = T.SRGBColorSpace;
+        map.generateMipmaps = true;
+        map.minFilter = T.LinearMipmapLinearFilter;
+        const mesh = new T.Sprite(new T.SpriteMaterial({
+          map, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false
+        }));
+        mesh.name = 'XR objective marker';
+        mesh.renderOrder = 900;
+        // Keep the panel about nine degrees wide even across the port.
+        mesh.scale.set(0.16, 0.04, 1);
+        mesh.frustumCulled = false;
+        g.scene.add(mesh);
+        labels.push({ context: c.getContext('2d'), mesh, map, last: '' });
       }
       labels.forEach((label, index) => {
         const target = targets[index];
@@ -551,14 +563,14 @@
         const distance = Math.round(g.player.pos.distanceTo(target.pos));
         label.mesh.visible &&= distance > 2;
         label.mesh.position.copy(target.pos); label.mesh.position.y += 2.3;
-        label.mesh.scale.setScalar(Math.max(1, Math.min(2.5, distance / 18)));
-        label.mesh.scale.y *= 0.5;
-        const text = target.text + '  ' + distance + 'm';
+        const text = `${target.text} · ${distance} m`;
         if (label.last === text) return;
         label.last = text;
-        const c = label.canvas.getContext('2d');
-        c.clearRect(0, 0, 256, 128); c.fillStyle = 'rgba(11,13,15,.8)'; c.fillRect(0, 20, 256, 84);
-        c.fillStyle = '#ffb347'; c.font = 'bold 36px sans-serif'; c.textAlign = 'center'; c.fillText(text, 128, 75);
+        const c = label.context;
+        c.fillStyle = '#0b0d0f'; c.fillRect(0, 0, 512, 128);
+        c.fillStyle = '#ffc977'; c.font = 'bold 76px system-ui, sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(text, 256, 64, 464);
         label.map.needsUpdate = true;
       });
     }

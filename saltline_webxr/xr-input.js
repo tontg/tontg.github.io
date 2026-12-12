@@ -60,11 +60,9 @@
       this.move.y = enabled && this.armed ? motion.y : 0;
       this.fire = enabled && actions.has('fire');
       this.ads = enabled && actions.has('ads');
-      // Click once while moving forward. Letting the click go leaves sprint on
-      // until the movement stick returns toward center or is clicked again.
-      if (!enabled || motion.y <= 0.25 || turn.y < -0.65) this.sprint = false;
-      else if (this.edges.has('stickClick')) this.sprint = !this.sprint;
       this.crouch = enabled && actions.has('crouch');
+      const movingForward = motion.y > 0.18 && motion.y >= Math.abs(motion.x) * 0.5;
+      this.sprint = enabled && actions.has('stickClick') && movingForward && !this.crouch;
       this.turn = 0;
       if (Math.abs(turn.x) < 0.25) this.turnLatched = false;
       if (enabled && this.armed && !this.turnLatched && Math.abs(turn.x) > 0.65) {
