@@ -1,0 +1,8 @@
+{
+  "name": "mind-ar",
+  "version": "1.2.5",
+  "private": true,
+  "description": "Self-hosted image-tracking subset of the official MindAR distribution.",
+  "license": "MIT",
+  "repository": "https://github.com/hiukim/mind-ar-js"
+}

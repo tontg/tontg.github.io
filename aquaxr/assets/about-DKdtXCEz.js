@@ -1,0 +1,40 @@
+import{s as l,c,t as e,p,i as d}from"./layout-DuUrLho7.js";const u=`MIT License
+
+Copyright (c) 2026 Gilles Réant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;l(!0);function r(){const o=[["Three.js","https://threejs.org/","MIT",e("Géométrie, rendu 3D, contrôles orbitaux et WebXR","Geometry, 3D rendering, orbit controls and WebXR")],["MindAR","https://github.com/hiukim/mind-ar-js","MIT",e("Détection et suivi du repère imprimé","Printed image detection and tracking")],["Vite","https://vite.dev/","MIT",e("Serveur de développement et compilation statique","Development server and static build")],["TypeScript","https://www.typescriptlang.org/","Apache-2.0",e("Typage et vérification du code","Application types and compile-time checks")],["Playwright","https://playwright.dev/","Apache-2.0",e("Vérifications automatisées du navigateur","Automated browser verification")],["DM Sans","https://github.com/googlefonts/dm-fonts","OFL-1.1",e("Texte de l’interface","Interface text")],["Bricolage Grotesque","https://github.com/ateliertriay/bricolage","OFL-1.1",e("Titres","Headings")]],n=[["TensorFlow.js","https://www.tensorflow.org/js","Apache-2.0",e("Calcul des caractéristiques d’image sur WebGL ou CPU","Image feature computation on WebGL or CPU")],["MessagePack","https://github.com/msgpack/msgpack-javascript","ISC",e("Décodage de la cible","Target decoding")],["ml-matrix","https://github.com/mljs/matrix","MIT",e("Algèbre linéaire","Linear algebra")],["svd-js","https://github.com/danilosalvati/svd-js","MIT",e("Décomposition matricielle pour les poses","Matrix decomposition for pose estimation")],["TinyQueue","https://github.com/mourner/tinyqueue","ISC",e("Priorité des correspondances","Feature match priority queue")],["mathjs","https://mathjs.org/","Apache-2.0",e("Calcul numérique","Numerical operations")]];document.querySelector("#main").innerHTML=`<section class="intro">${c()}<p class="eyebrow"><span class="small-rule"></span>${e("Skatepark Nevada  /  Casablanca","Nevada skatepark  /  Casablanca")}</p>
+    <h1>${e("À propos","About")}</h1><p class="intro-desc">${p()}</p></section>
+    <div class="about-layout"><div class="about-flow">
+    <section class="panel about-card"><h2>${e("Le bowl de la place Rachidi","The bowl at Place Rachidi")}</h2>
+    <p>${e("Au skatepark Nevada de Casablanca, l’eau virtuelle épouse les courbes du béton et un banc de poissons traverse le bowl. Depuis le bord, le téléphone ou le casque place l’aquarium à taille réelle dans le même espace.","At Casablanca’s Nevada skatepark, virtual water follows the concrete curves and a school of fish swims through the bowl. From the observation point at the rim, a phone or headset places the life-size aquarium in the same physical space.")}</p>
+    <p>${e("Le bowl de démonstration utilise des dimensions provisoires. Les mesures et les photos du site permettront d’ajuster son profil.","The demo bowl uses provisional dimensions. Site measurements and reference photographs will guide the final fit.")} <a href="https://www.casablancacity.ma/fr/article/247/places-publiques">${e("Place Rachidi, Ville de Casablanca","Place Rachidi, City of Casablanca")}</a></p></section>
+    <section class="panel about-card"><h2>${e("Caméra et confidentialité","Camera and privacy")}</h2><p>${e("La caméra arrière s’active à votre demande. MindAR traite les images sur votre appareil. Le flux reste local et la caméra s’arrête quand vous quittez ce mode, ouvrez cette page ou passez en arrière-plan. Relancez le mode caméra pour reprendre.","The rear camera starts when you choose camera mode. MindAR processes frames on your device. The video stays local and the camera stops when you leave camera mode, open this page or put the browser in the background. Choose camera mode again to resume.")}</p>
+    <p>${e("Votre choix de langue est enregistré sur cet appareil. Après une première visite en ligne, le navigateur peut conserver la démonstration 3D pour une visite hors connexion.","Your language choice is saved on this device. After an online visit, the browser can keep the 3D demonstration available offline.")}</p></section>
+    <section class="panel about-card"><h2>${e("Crédits","Credits")}</h2><ul>${o.map(([a,t,s,i])=>`<li><a href="${t}">${a}</a> · ${i} · ${s}</li>`).join("")}</ul>
+    <details><summary>${e("Bibliothèques du suivi d’image","Image tracking libraries")}</summary><ul>${n.map(([a,t,s,i])=>`<li><a href="${t}">${a}</a> · ${i} · ${s}</li>`).join("")}</ul></details>
+    <p class="credit-links"><a href="./licenses/third-party.txt">${e("Notices des dépendances","Dependency notices")}</a> · <a href="./vendor/mind-ar-1.2.5/NOTICES.txt">${e("Composants de MindAR et licences","MindAR components and licenses")}</a></p>
+    <p>${e("Le profil synthétique, les poissons, le repère de la raie, les icônes et la scène sont des créations du projet, disponibles sous licence MIT. L’illustration d’ouverture a été générée avec OpenAI ImageGen pour cette démonstration et est fournie sous la même licence, dans la mesure des droits disponibles.","The synthetic profile, fish, ray marker, icons and scene were created for this project and are available under the MIT license. The opening illustration was generated with OpenAI ImageGen for this demonstration and is provided under the same license to the extent rights are available.")}</p></section>
+    <section class="panel about-card"><h2>${e("Licence du projet","Project license")}</h2><p><a href="./licenses/project.txt" download="LICENSE">${e("Télécharger la licence MIT","Download the MIT license")}</a></p><pre id="license"></pre></section>
+    </div><aside class="about-flow"><section class="panel about-card">
+    <img class="marker-img" src="./marker/nevada.png" alt="${e("Repère de suivi avec une raie et des motifs contrastés","Image tracking marker with a ray and high-contrast details")}">
+    <h2>${e("Repère iPhone","iPhone marker")}</h2><p>${e("Imprimez le PDF A4 en paysage à 100 %. Mesurez la largeur du motif, prévue à 28 cm. Fixez-le sur un support plan et mat visible du bord.","Print the landscape A4 PDF at 100%. Measure the printed artwork, which should be 28 cm wide. Mount it on a flat, matte surface visible from the rim.")}</p>
+    <a class="action primary" href="./marker/nevada-A4.pdf" download>${d("download",16)} ${e("Imprimer le repère","Print the marker")}</a></section>
+    <section class="panel about-card"><h2>Meta Quest 3</h2><p>${e("Le parcours extérieur est expérimental. Meta réserve le casque à l’intérieur. La faible lumière peut perturber son suivi. Gardez les limites et alertes actives. Restez au point d’observation, hors des trajectoires des skateurs.","The outdoor experience is experimental. Meta specifies indoor use. Low light can disrupt tracking. Keep the headset boundaries and alerts active. Remain at the observation point outside skaters’ paths.")}</p><p><a href="https://www.meta.com/pk/legal/quest/health-and-safety-warnings/quest-3/">${e("Consignes de Meta","Meta safety guidance")}</a></p></section>
+    </aside></div>`,document.querySelector("#license").textContent=u}r();window.addEventListener("languagechangeapp",r);

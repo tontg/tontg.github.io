@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera</title>
+<style>
+html, body, video { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #092b32; }
+video { display: block; object-fit: cover; }
+</style>
+</head>
+<body>
+<video autoplay muted playsinline aria-hidden="true"></video>
+<script type="module">
+import { Controller } from '../vendor/mind-ar-1.2.5/mindar-image.prod.js';
+// The parent owns camera permission and all controls. Removing this frame also
+// releases the tracker's worker, TensorFlow backend, textures and WebGL context.
+window.MindImageController = Controller;
+</script>
+</body>
+</html>
