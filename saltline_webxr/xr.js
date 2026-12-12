@@ -47,6 +47,7 @@
       end: () => xr.session?.end()
     };
     let yaw = 0, trackingBaseline = false, headingBaseline = false, seatedLift = 0, crouchDrop = 0;
+    let referenceHeight = null, physicalCrouch = false;
     let gameplayEnabled = false, pending = false, snapshot = null;
     let twoHanded = false, supportClaimed = false;
     let profileName = DEFAULT_PROFILE, profile = PROFILES[profileName], foveation = profile.foveation;
@@ -100,14 +101,18 @@
       input.mode = 'xr'; input.locked = false;
       controls.update(xr.focused && xr.poseValid ? xr.session.inputSources : [], xr.dominantHand, gameplayEnabled && xr.focused && xr.poseValid);
       if (controls.turn) { yaw += controls.turn; updatePlayerCamera(); }
-      input.move.x = controls.move.x; input.move.y = controls.move.y;
+      input.crouch = controls.crouch || (gameplayEnabled && physicalCrouch);
+      input.sprint = controls.sprint && !input.crouch;
+      // The click selects running speed. Stick pressure only picks the
+      // direction so pressing in while partly tilted cannot slow the run.
+      const magnitude = input.sprint ? Math.hypot(controls.move.x, controls.move.y) : 1;
+      input.move.x = controls.move.x / magnitude;
+      input.move.y = controls.move.y / magnitude;
       const gun = gunHand();
       const tracked = !!gun?.ray.visible && xr.focused && xr.poseValid;
       updateWeaponPose(dt, gun, tracked && gameplayEnabled);
-      input.fire = controls.fire && tracked;
-      input.ads = tracked && !controls.sprint && (controls.ads || twoHanded);
-      input.sprint = controls.sprint;
-      input.crouch = controls.crouch || (gameplayEnabled && head.y + seatedLift < 1.25);
+      input.fire = controls.fire && tracked && !input.sprint;
+      input.ads = tracked && !input.sprint && (controls.ads || twoHanded);
       if (g.game.state === 'paused' && controls.pressed('reload')) { void xr.end(); return; }
       if (controls.pressed('fire') && xr.focused && xr.poseValid && ['paused', 'dead', 'complete'].includes(g.game.state)) {
         if (g.game.state === 'paused') g.game.resume();
@@ -165,7 +170,7 @@
         '<label>Rendering <select id="xr-profile"><option value="sharp">Sharp</option><option value="balanced">Balanced</option><option value="performance">Performance</option></select></label>' +
         '<label><input id="xr-left" type="checkbox"> Left-handed weapon (swaps sticks and actions)</label>' +
         '<label><input id="xr-seated" type="checkbox"> Seated height assist</label>' +
-        '<small>Off hand: press and hold the thumbstick while moving forward to sprint. Release the click to walk. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
+        '<small>Off hand: tilt and hold down the thumbstick to sprint in that direction. Release the click to walk. Sprinting takes priority over aiming and firing. Hold grip near the foregrip to aim with both hands. Hold trigger or the primary face button to use a relay. The secondary face button pauses.</small>' +
         '<small>Weapon hand: trigger fires, grip steadies aim, stick turns 30° (release to turn again), stick down crouches, primary face button jumps, secondary reloads.</small>' +
         '<small>Right-handed: A jump · B reload · X use · Y pause. While paused: trigger resumes, B exits VR. Trigger retries after death or extraction.</small>' +
         '<small>Movement follows your head. You can also walk and crouch physically within your boundary. Seated assist raises your view to standing height.</small></details>';
@@ -230,10 +235,10 @@
         rig.visible = hud.visible = true;
         startedAt = performance.now();
         frameMs = qualityTime = slowFrames = hudTime = 0;
-        seatedLift = crouchDrop = 0;
-        resetTracking(); mountWeapon();
+        crouchDrop = 0;
+        resetReferenceSpace(); mountWeapon();
         await renderer.xr.setSession(session);
-        renderer.xr.getReferenceSpace()?.addEventListener('reset', resetTracking);
+        renderer.xr.getReferenceSpace()?.addEventListener('reset', resetReferenceSpace);
         if (session.supportedFrameRates && session.updateTargetFrameRate) {
           const rates = Array.from(session.supportedFrameRates);
           if (rates.includes(profile.hz)) await session.updateTargetFrameRate(profile.hz).catch(() => {});
@@ -325,6 +330,12 @@
       controls.reset(); previousPlayerPos.copy(g.player.pos);
       resetSupport();
     }
+    function resetReferenceSpace() {
+      referenceHeight = null;
+      physicalCrouch = false;
+      seatedLift = 0;
+      resetTracking();
+    }
     function controller(handedness) {
       return hands.find(hand => hand.source?.handedness === handedness && hand.source.gamepad && !hand.source.hand);
     }
@@ -386,20 +397,26 @@
       }
       head.copy(pose.transform.position);
       headRotation.copy(pose.transform.orientation);
+      if (referenceHeight === null) {
+        referenceHeight = head.y;
+        if (panel.querySelector('#xr-seated').checked) seatedLift = Math.max(0, 1.65 - head.y);
+      }
+      referenceHeight = Math.max(referenceHeight, head.y);
+      physicalCrouch = referenceHeight - head.y >= (physicalCrouch ? 0.25 : 0.35);
       if (!headingBaseline) {
         direction.set(0, 0, -1).applyQuaternion(headRotation);
         yaw = g.player.yaw - Math.atan2(-direction.x, -direction.z);
-        if (panel.querySelector('#xr-seated').checked && seatedLift === 0) seatedLift = Math.max(0, 1.65 - head.y);
         headingBaseline = true;
       }
       // A restart/rescue is a virtual teleport: don't replay tracking deltas across it.
       if (previousPlayerPos.distanceToSquared(g.player.pos) > 9) trackingBaseline = false;
       if (trackingBaseline) {
         physicalDelta.subVectors(head, lastHead); physicalDelta.y = 0;
-        if (physicalDelta.lengthSq() < 0.25) {
+        const displacement = physicalDelta.lengthSq();
+        if (displacement > 0 && displacement < 0.25) {
           physicalDelta.applyAxisAngle(up, yaw);
           const feetY = g.player.pos.y;
-          g.physics.moveCapsule(g.player.pos, physicalDelta, 1, 0.32, head.y + seatedLift < 1.25 ? 1 : 1.8, g.player.onGround);
+          g.physics.moveCapsule(g.player.pos, physicalDelta, 1, 0.32, physicalCrouch || g.player.crouching ? 1 : 1.8, g.player.onGround);
           // Physics owns vertical movement; physical crouching changes eye height only.
           g.player.pos.y = feetY;
         }
@@ -453,7 +470,7 @@
 
     function afterFrame(dt) {
       if (!xr.active) return;
-      const crouchTarget = input.crouch && head.y + seatedLift >= 1.25 ? 0.6 : 0;
+      const crouchTarget = input.crouch && !physicalCrouch ? 0.6 : 0;
       crouchDrop += (crouchTarget - crouchDrop) * Math.min(1, dt * 14);
       updatePlayerCamera();
       previousPlayerPos.copy(g.player.pos);

@@ -24,8 +24,9 @@
     reset() {
       this.held = new Set();
       this.edges = new Set();
+      this.blocked = new Set();
       this.turnLatched = false;
-      this.armed = false;
+      this.firstSample = true;
       this.move = { x: 0, y: 0 };
       this.turn = 0;
       this.fire = this.ads = this.sprint = this.crouch = false;
@@ -48,24 +49,28 @@
       if (button(off, 5)) actions.add('pause');
       if (button(off, 3)) actions.add('stickClick');
       if (turn.y < -0.65) actions.add('crouch');
-      // Session entry, focus loss, and resume require release before accepting buttons.
-      if (!this.armed) {
-        this.armed = actions.size === 0 && Math.abs(turn.x) < 0.25 && Math.hypot(motion.x, motion.y) < 0.1;
-        actions.clear();
+      // A held action such as fire needs a fresh press after a reset. Keep
+      // movement independent so an unrelated held button cannot freeze it.
+      if (this.firstSample && (gun || off)) {
+        this.firstSample = false;
+        for (const action of actions) if (action !== 'stickClick') this.blocked.add(action);
+        this.turnLatched = Math.abs(turn.x) >= 0.25;
+      }
+      for (const action of this.blocked) {
+        if (!actions.delete(action)) this.blocked.delete(action);
       }
       this.edges.clear();
       for (const action of actions) if (!this.held.has(action)) this.edges.add(action);
       this.held = actions;
-      this.move.x = enabled && this.armed ? motion.x : 0;
-      this.move.y = enabled && this.armed ? motion.y : 0;
+      this.move.x = enabled ? motion.x : 0;
+      this.move.y = enabled ? motion.y : 0;
       this.fire = enabled && actions.has('fire');
       this.ads = enabled && actions.has('ads');
       this.crouch = enabled && actions.has('crouch');
-      const movingForward = motion.y > 0.18 && motion.y >= Math.abs(motion.x) * 0.5;
-      this.sprint = enabled && actions.has('stickClick') && movingForward && !this.crouch;
+      this.sprint = enabled && actions.has('stickClick') && (motion.x !== 0 || motion.y !== 0) && !this.crouch;
       this.turn = 0;
       if (Math.abs(turn.x) < 0.25) this.turnLatched = false;
-      if (enabled && this.armed && !this.turnLatched && Math.abs(turn.x) > 0.65) {
+      if (enabled && !this.turnLatched && Math.abs(turn.x) > 0.65) {
         this.turn = -Math.sign(turn.x) * Math.PI / 6;
         this.turnLatched = true;
       }
